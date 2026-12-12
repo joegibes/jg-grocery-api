@@ -2,13 +2,13 @@
 
 # Kroger Grocery
 
-A Codex skill for checking grocery prices, stock and shelf locations through Kroger’s Public API. Give it one item or a whole list.
+Check grocery prices, stock and shelf locations through Kroger’s Public API. Use the local Codex skill or [set up the Gemini skill and connected app](gemini/README.md). Both use the same Python lookup code.
 
 > I'm shopping at Kroger in downtown Cincinnati. Group milk, bananas and horseradish sauce by aisle. Which sauce is cheapest per ounce?
 
 The agent finds the store, checks relevant products, and flags missing or ambiguous results. Stock levels are estimates. In-store fulfillment alone doesn't establish availability.
 
-## Install
+## Install for Codex
 
 1. Install Python 3.9 or later. The helper uses only the standard library.
 2. Create an application in the [Kroger developer portal](https://developer.kroger.com/) with access to the public Products and Locations APIs. The helper requests the `product.compact` scope.
