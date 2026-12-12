@@ -64,7 +64,7 @@ Confirm that metadata identifies the expected issuer and resource, and that the 
 3. Use [Gemini Developer Mode](https://developers.google.com/connected-apps/mcp/dev-mode) to check both tool schemas and read-only annotations. Try “Find a Kroger near 45202 and group milk, eggs and bananas by aisle.” Check the selected address, list completeness and missing stock fields. Use @ to select the app explicitly if needed.
 4. If sign-in fails, check the exact callback, issuer trailing slash, resource and client. HTTP 401 means missing or rejected credentials. HTTP 403 can indicate missing scope or an unapproved origin. Diagnose with claim names and error codes. Never paste tokens into chat.
 
-Check a real store and product before relying on a deployment. A successful tool listing only verifies the MCP connection. In a Cloud Run test, Kroger issued an OAuth token but returned HTTP 403 with HTML for both data endpoints, while the same credentials worked locally. If reproduced, record the UTC time, request path and any support reference, then check with Kroger about access from the hosting environment. Treat failed lookups as unknown availability.
+Check a real store and product before relying on a deployment. A successful tool listing only verifies the MCP connection. In a Cloud Run test, Kroger issued an OAuth token but returned HTTP 403 with HTML for both data endpoints. Direct VPC egress with automatic Public NAT succeeded, with a slow first request. See the [hosting test results and tradeoffs](hosting.md) before deploying. Treat failed lookups as unknown availability.
 
 ## Local checks
 
