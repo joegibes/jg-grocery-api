@@ -1,0 +1,3 @@
+interface:
+  display_name: "Kroger Grocery"
+  short_description: "Find Kroger prices, stock, and aisles for your list"
