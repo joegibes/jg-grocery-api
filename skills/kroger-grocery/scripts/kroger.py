@@ -26,11 +26,16 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def request(path, auth, body=None):
-    req = Request(BASE + path, body, {"Accept": "application/json", "Authorization": auth})
+    req = Request(BASE + path, body, {
+        "Accept": "application/json", "Authorization": auth,
+        "User-Agent": "JG-Grocery/1.0 (+https://github.com/joegibes/jg-grocery-api)",
+    })
+    if body is not None:
+        req.add_header("Content-Type", "application/x-www-form-urlencoded")
     for attempt in range(3):
         delay = 2 ** attempt
         try:
-            with build_opener(NoRedirect).open(req, timeout=15) as response:
+            with open_request(req) as response:
                 result = json.load(response)
             if not isinstance(result, dict):
                 raise LookupFailure("Unexpected Kroger response")
@@ -38,6 +43,10 @@ def request(path, auth, body=None):
         except HTTPError as exc:
             exc.close()
             error = f"Kroger HTTP {exc.code}"
+            if exc.code == 403:
+                category = exc.headers.get_content_type()
+                if category in ("application/json", "text/html", "text/plain"):
+                    error += f" ({category})"
             if exc.code not in (429, 500, 502, 503, 504):
                 raise LookupFailure(error) from None
             wait = exc.headers.get("Retry-After")
@@ -52,6 +61,10 @@ def request(path, auth, body=None):
         if attempt == 2:
             raise LookupFailure(error)
         time.sleep(delay)
+
+
+def open_request(req):
+    return build_opener(NoRedirect).open(req, timeout=15)
 
 
 def credential(name):

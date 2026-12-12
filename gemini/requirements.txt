@@ -10,12 +10,39 @@ attrs==26.1.0
     # via
     #   jsonschema
     #   referencing
+certifi==2026.11.20
+    # via requests
 cffi==2.1.1 ; platform_python_implementation != 'PyPy'
     # via cryptography
+charset-normalizer==3.5.3
+    # via requests
 click==8.5.1
     # via uvicorn
 cryptography==51.0.1
-    # via pyjwt
+    # via
+    #   google-auth
+    #   pyjwt
+google-api-core==2.46.1
+    # via
+    #   google-cloud-core
+    #   google-cloud-storage
+google-auth==2.63.5
+    # via
+    #   google-api-core
+    #   google-cloud-core
+    #   google-cloud-storage
+google-cloud-core==2.9.1
+    # via google-cloud-storage
+google-cloud-storage==3.18.1
+    # via -r gemini/requirements.in
+google-crc32c==1.9.1
+    # via
+    #   google-cloud-storage
+    #   google-resumable-media
+google-resumable-media==2.11.0
+    # via google-cloud-storage
+googleapis-common-protos==1.76.0
+    # via google-api-core
 h11==0.16.0
     # via
     #   httpcore2
@@ -30,6 +57,7 @@ idna==3.22
     # via
     #   anyio
     #   httpx2
+    #   requests
 jsonschema==4.26.0
     # via mcp
 jsonschema-specifications==2025.9.1
@@ -39,7 +67,20 @@ mcp==2.3.0
 mcp-types==2.3.0
     # via mcp
 opentelemetry-api==1.46.1
-    # via mcp
+    # via
+    #   google-api-core
+    #   mcp
+proto-plus==1.29.0
+    # via google-api-core
+protobuf==7.37.0
+    # via
+    #   google-api-core
+    #   googleapis-common-protos
+    #   proto-plus
+pyasn1==0.6.5
+    # via pyasn1-modules
+pyasn1-modules==0.4.2
+    # via google-auth
 pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
     # via cffi
 pydantic==2.14.4
@@ -60,6 +101,10 @@ referencing==0.37.0
     # via
     #   jsonschema
     #   jsonschema-specifications
+requests==2.34.2
+    # via
+    #   google-api-core
+    #   google-cloud-storage
 rpds-py==2026.9.1
     # via
     #   jsonschema
@@ -87,6 +132,10 @@ typing-inspection==0.4.5
     # via
     #   mcp
     #   pydantic
+urllib3==2.8.0
+    # via
+    #   -r gemini/requirements.in
+    #   requests
 uvicorn==0.56.0
     # via
     #   -r gemini/requirements.in

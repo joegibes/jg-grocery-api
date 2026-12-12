@@ -7,10 +7,21 @@ Gemini reads [the shopping skill](kroger-grocery/SKILL.md) and calls two read-on
 ## What runs where
 
 - Gemini calls `find_kroger_stores` with a ZIP, coordinates or location ID. It calls `search_kroger_products` with the selected ID and up to 15 terms or barcodes. The server receives these arguments. Send only the grocery and location details needed.
-- The official Python MCP SDK serves stateless Streamable HTTP at `/mcp`. The public discovery endpoint is `/.well-known/oauth-protected-resource/mcp`. A separate authorization server signs the access token Gemini presents. Only the configured owner and client with the read scope may call tools.
+- The official Python MCP SDK serves stateless Streamable HTTP at `/mcp`. The public discovery endpoint is `/.well-known/oauth-protected-resource/mcp`. Choose built-in personal linking or an external OAuth issuer.
 - The server authenticates independently to Kroger. Kroger sees location and product queries. Keep its secrets out of Gemini, URLs, source control, build contexts and logs. The app does not persist queries. Your providers may retain operational logs.
 
-## Personal deployment on Cloud Run
+## Personal linking on Cloud Run
+
+Use this mode for a single owner. Anyone with the linking key can approve a connection. Keep the value private. Start linking from Gemini and check the server hostname before entering the key.
+
+1. Follow steps 1 and 2 below. Create a third secret called `grocery-link-key` containing 32 cryptographically random bytes encoded as 64 hexadecimal characters. Give the runtime account read access to that secret.
+2. Create a dedicated private Cloud Storage bucket with public access prevention. Grant the runtime account Storage Object User on that bucket only. The server stores encrypted OAuth client and grant state in `oauth.bin`. Generation checks prevent double redemption. The object contains no shopping data.
+3. Skip external issuer setup. In the deployment command below replace the issuer, owner and client variables with `OAUTH_BUCKET=YOUR_BUCKET,LINK_KEY_FILE=/secrets/link/value`. Add `,/secrets/link/value=grocery-link-key:1` to the secret mounts. Keep the origin and both Kroger mounts.
+4. Add the MCP URL in Gemini Connected Apps. Leave Advanced features empty. Retrieve the linking key in Secret Manager and enter it only in the approval form on your server. Registering a client alone grants no grocery access. The server accepts production Google account-linking callbacks only.
+
+The access token lasts one hour. The refresh grant expires after 90 days without use. Disconnecting revokes the grant. The server permits 32 live registrations. Unlinked registrations expire after an hour. If the key leaks, withdraw the service, rotate the key and use a fresh private bucket before restarting. A different key cannot decrypt existing grants.
+
+## Cloud Run deployment with an external issuer
 
 This example uses a dedicated Auth0 tenant for sign-in. Equivalent issuers must provide the same token claims, discovery and key paths. This is a deployment recipe. Verify account linking with your provider before relying on it.
 
@@ -31,7 +42,7 @@ ACCOUNT='grocery-runtime@YOUR_PROJECT_ID.iam.gserviceaccount.com'
 stage=$(mktemp -d)
 mkdir -p "$stage/gemini" "$stage/skills/kroger-grocery/scripts"
 cp gemini/Dockerfile "$stage/"
-cp gemini/server.py gemini/requirements.txt "$stage/gemini/"
+cp gemini/server.py gemini/personal.py gemini/requirements.txt "$stage/gemini/"
 cp skills/kroger-grocery/scripts/kroger.py "$stage/skills/kroger-grocery/scripts/"
 gcloud run deploy kroger-grocery --source "$stage" --region us-central1 \
   --service-account "$ACCOUNT" --no-invoker-iam-check --cpu-throttling \
@@ -48,17 +59,19 @@ Confirm that metadata identifies the expected issuer and resource, and that the 
 
 ## Connect and verify
 
-1. On the Gemini website, open Settings → Connected Apps → Custom apps. Add the HTTPS URL ending in `/mcp`. Use Advanced features for the Gemini OAuth client ID and secret from your issuer. Sign in as the configured owner. Never enter the Kroger credentials there.
+1. On the Gemini website, open Settings → Connected Apps → Custom apps. Add the HTTPS URL ending in `/mcp`. For personal linking leave Advanced features blank. Only use those fields for a pre-registered external OAuth client. Never enter the Kroger credentials there.
 2. Under Skills → Create → Upload, choose just [SKILL.md](kroger-grocery/SKILL.md). Keep the CLI and server files out of the upload.
 3. Use [Gemini Developer Mode](https://developers.google.com/connected-apps/mcp/dev-mode) to check both tool schemas and read-only annotations. Try “Find a Kroger near 45202 and group milk, eggs and bananas by aisle.” Check the selected address, list completeness and missing stock fields. Use @ to select the app explicitly if needed.
 4. If sign-in fails, check the exact callback, issuer trailing slash, resource and client. HTTP 401 means missing or rejected credentials. HTTP 403 can indicate missing scope or an unapproved origin. Diagnose with claim names and error codes. Never paste tokens into chat.
+
+Check a real store and product before relying on a deployment. A successful tool listing only verifies the MCP connection. In a Cloud Run test, Kroger issued an OAuth token but returned HTTP 403 with HTML for both data endpoints, while the same credentials worked locally. If reproduced, record the UTC time, request path and any support reference, then check with Kroger about access from the hosting environment. Treat failed lookups as unknown availability.
 
 ## Local checks
 
 From the repository root with Python 3.13 and uv installed:
 
 ```sh
-uv run --no-project --with-requirements gemini/requirements.txt python -m unittest gemini.test_server -v
+uv run --no-project --with-requirements gemini/requirements.txt python -m unittest gemini.test_server gemini.test_personal -v
 python -m unittest discover -s tests -v
 ```
 

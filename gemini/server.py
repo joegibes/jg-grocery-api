@@ -1,17 +1,21 @@
 """Single-owner Gemini connected app. Run from the repository with uvicorn."""
 import asyncio
+import io
 import os
 import re
 import sys
+from email.message import Message
+from urllib.error import HTTPError
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated
 from urllib.parse import urlsplit
 
 import jwt
+import urllib3
 from mcp.server import MCPServer
 from mcp.server.auth.provider import AccessToken
-from mcp.server.auth.settings import AuthSettings
+from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
@@ -19,6 +23,32 @@ from pydantic import BaseModel, Field
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/kroger-grocery/scripts"))
 import kroger
+
+
+class KrogerPool:
+    """Reuse HTTPS connections across token and product requests in a warm instance."""
+
+    def __init__(self):
+        self.pool = urllib3.PoolManager(maxsize=4, block=True)
+
+    def __call__(self, req):
+        try:
+            response = self.pool.request(req.get_method(), req.full_url, body=req.data,
+                                         headers=dict(req.header_items()), timeout=15,
+                                         redirect=False, retries=False, pool_timeout=15)
+        except urllib3.exceptions.HTTPError:
+            raise OSError("Kroger connection failed") from None
+        if response.status >= 300:
+            headers = Message()
+            for name in ("Content-Type", "Retry-After"):
+                if name in response.headers:
+                    headers[name] = response.headers[name]
+            if response.status == 403:
+                ref = re.search(rb"Reference\s*#([0-9a-f.]{8,100})", response.data[:4096], re.I)
+                if ref:
+                    print("Kroger support reference", ref[1].decode(), flush=True)
+            raise HTTPError(req.full_url, response.status, "Kroger error", headers, None)
+        return io.BytesIO(response.data)
 
 READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True)
 SCOPE = "grocery:read"
@@ -86,9 +116,16 @@ async def lookup(operation, *args):
 
 
 def create_app():
+    kroger.open_request = KrogerPool()
     base = origin("MCP_ORIGIN")
     resource = base + "/mcp"
-    issuer = origin("MCP_ISSUER") + "/"
+    personal = None
+    if os.getenv("LINK_KEY_FILE"):
+        from gemini.personal import Personal
+        personal = Personal(base, SCOPE)
+        issuer = base
+    else:
+        issuer = origin("MCP_ISSUER") + "/"
     server = MCPServer(
         "Kroger Grocery",
         instructions=(
@@ -97,10 +134,17 @@ def create_app():
             "separately from inStore fulfillment, and group lists by aisle including unresolved items."
         ),
         auth=AuthSettings(issuer_url=issuer, resource_server_url=resource,
-                          required_scopes=[SCOPE], validate_token_resource=True),
-        token_verifier=OwnerVerifier(issuer, resource),
+                          required_scopes=[SCOPE], validate_token_resource=True,
+                          client_registration_options=ClientRegistrationOptions(
+                              enabled=bool(personal), valid_scopes=[SCOPE], default_scopes=[SCOPE]),
+                          revocation_options=RevocationOptions(enabled=bool(personal))),
+        auth_server_provider=personal,
+        token_verifier=None if personal else OwnerVerifier(issuer, resource),
         log_level="WARNING",
     )
+
+    if personal:
+        server.custom_route("/link", methods=["GET", "POST"])(personal.link)
 
     @server.tool(annotations=READ)
     async def find_kroger_stores(
